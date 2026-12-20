@@ -6,7 +6,6 @@
     set(k, v) { try { localStorage.setItem(k, v) } catch (e) {} },
     del(k) { try { localStorage.removeItem(k) } catch (e) {} }
   };
-  const loginUrl = new URL("../pages/login.html", document.currentScript.src).href;
 
   // session cookie: cleared when the browser closes and shared across all tabs/windows
   const cookieOn = (() => { try { document.cookie = "spf_t=1; path=/; SameSite=Strict"; const ok = document.cookie.indexOf("spf_t=1") > -1; document.cookie = "spf_t=; path=/; max-age=0"; return ok } catch (e) { return false } })();
@@ -16,16 +15,15 @@
   const alive = () => cookieOn ? hasCookie() : (Date.now() - (+LS.get(HB) || 0) < GRACE);
 
   const Auth = {
-    loginUrl,
     token: () => LS.get(TOKEN) || "",
     valid() { return !!this.token() && alive() },
     start(tok) { LS.set(TOKEN, tok); mark() },
     clear() {
       LS.del(TOKEN); LS.del(HB); LS.del("spf.cache");
-      ["spf.key", "spf.demo", "spf.demoData"].forEach(k => { LS.del(k); try { sessionStorage.removeItem(k) } catch (e) {} });
+      ["spf.key", "spf.vault", "spf.demo", "spf.demoData"].forEach(k => { LS.del(k); try { sessionStorage.removeItem(k) } catch (e) {} });
       try { document.cookie = COOKIE + "=; path=/; max-age=0" } catch (e) {}
     },
-    toLogin() { this.clear(); location.replace(loginUrl) },
+    toLogin() { this.clear(); if (window.App) App.go("login", { replace: true, force: true }) },
     reveal() { document.documentElement.style.visibility = "" }
   };
   window.Auth = Auth;
@@ -96,13 +94,11 @@
   })();
   window.UI = UI;
 
-  const onLogin = /\/login\.html$/.test(location.pathname);
-  if (onLogin) return;
-  if (!Auth.valid()) { Auth.clear(); document.documentElement.style.visibility = "hidden"; location.replace(loginUrl); return }
-
-  mark();
-  setInterval(() => { if (Auth.token()) mark() }, 5000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && Auth.token()) mark() });
+  /* keep the session alive across tabs while the browser is open */
+  if (Auth.token() && !Auth.valid()) Auth.clear();      // browser was closed since the last login: sign out
+  if (Auth.valid()) mark();
+  setInterval(() => { if (Auth.valid()) mark() }, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Auth.valid()) mark() });
   // logging out in one tab logs out every tab
-  window.addEventListener("storage", e => { if (e.key === TOKEN && !e.newValue) location.replace(loginUrl) });
+  window.addEventListener("storage", e => { if (e.key === TOKEN && !e.newValue && window.App) App.go("login", { replace: true, force: true }) });
 })();

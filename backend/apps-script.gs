@@ -5,17 +5,22 @@
 // After changing this code: Deploy > Manage deployments > Edit > Version: New version > Deploy.
 //
 // The password lives in the sheet's "Login" tab (cell B2). Edit that cell to change it.
+//
+// ENCRYPTION: every data cell in Profile / Increments / Records is stored as ciphertext (encrypted in the browser).
+// The secret key is typed by you in the app. It is never sent to this script and never stored in the sheet.
+// The "Vault" tab only holds the data key locked with your secret key, so nothing in this sheet can be read without it.
 
 const SESSION_DAYS = 30;     // server-side session limit
 const MAX_FAILS = 5;         // failed attempts before a lockout
 const LOCK_MINUTES = 5;      // lockout duration in minutes
+const UNDO_HOURS = 24;       // a salary record can only be undone this long after it was saved
 const DEFAULT_PASSWORD = 'ChangeMe@123';   // initial password: change it in the Login tab
 
 const T = {
   Profile:    [['Key', 'Value'], null],
   Increments: [['Effective From', 'Gross', 'Basic', 'House Rent', 'Medical', 'Conveyance', 'Others', 'Increment Amount', 'Note'], 'A:A'],
   Records:    [['Month', 'Pay Date', 'Gross', 'Basic', 'House Rent', 'Medical', 'Conveyance', 'Others',
-                'Employee PF', 'Company PF', 'Net Salary', 'Cum Employee PF', 'Cum Company PF', 'Cum Total PF'], 'A:B']
+                'Employee PF', 'Company PF', 'Net Salary', 'Cum Employee PF', 'Cum Company PF', 'Cum Total PF', 'Recorded At'], 'A:B']
 };
 
 // Functions ending in an underscore are private and do not appear in the Run dropdown.
@@ -27,12 +32,15 @@ function tab_(name) {
     t = ss.insertSheet(name);
     t.appendRow(T[name][0]);
     t.getRange(1, 1, 1, T[name][0].length).setFontWeight('bold');
-    if (T[name][1]) t.getRange(T[name][1]).setNumberFormat('@'); // keep month/date as text
-    if (name === 'Profile') t.getRange('A:B').setNumberFormat('@');
+    t.getRange(1, 1, t.getMaxRows(), t.getMaxColumns()).setNumberFormat('@'); // ciphertext and dates stay plain text
   } else if (t.getLastRow() === 0 || String(t.getRange(1, 1).getValue()).trim() !== T[name][0][0]) {
     // restore the header row if it was deleted, otherwise the first data row would be lost
     t.insertRowBefore(1);
     t.getRange(1, 1, 1, T[name][0].length).setValues([T[name][0]]).setFontWeight('bold');
+  }
+  if (name === 'Records' && String(t.getRange(1, 15).getValue()).trim() !== 'Recorded At') {
+    t.getRange(1, 15).setValue('Recorded At').setFontWeight('bold');   // older sheets: add the new column
+    t.getRange('O:O').setNumberFormat('@');
   }
   return t;
 }
@@ -51,17 +59,38 @@ function loginTab_() {
   return t;
 }
 
-function getPassword_() {
-  const rows = loginTab_().getDataRange().getDisplayValues();
-  for (let i = 1; i < rows.length; i++) if (String(rows[i][0]).trim() === 'Password') return String(rows[i][1]).trim();
+function getSetting_(label, tab) {
+  const rows = (tab || loginTab_()).getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) if (String(rows[i][0]).trim() === label) return String(rows[i][1]).trim();
   return '';
 }
 
-function setPassword_(pw) {
-  const t = loginTab_(), rows = t.getDataRange().getDisplayValues();
-  for (let i = 1; i < rows.length; i++) if (String(rows[i][0]).trim() === 'Password') { t.getRange(i + 1, 2).setNumberFormat('@').setValue(pw); return }
-  t.appendRow(['Password', pw]);
+function setSetting_(label, val, tab) {
+  const t = tab || loginTab_(), rows = t.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) if (String(rows[i][0]).trim() === label) { t.getRange(i + 1, 2).setNumberFormat('@').setValue(val); return }
+  const r = rows.length > 2 && !String(rows[2][0]).trim() ? 3 : t.getLastRow() + 1;   // use the empty row 3 if it is free
+  t.getRange(r, 1, 1, 2).setNumberFormat('@').setValues([[label, val]]);
 }
+
+const getPassword_ = () => getSetting_('Password');
+const setPassword_ = pw => setSetting_('Password', pw);
+
+/* ---------- encryption vault: the wrapped data key lives in its own tab ---------- */
+function vaultTab_() {
+  const ss = SpreadsheetApp.getActive();
+  let t = ss.getSheetByName('Vault');
+  if (!t) {
+    t = ss.insertSheet('Vault');
+    t.getRange('A:B').setNumberFormat('@');
+    t.getRange('A1:B1').setValues([['Item', 'Value']]).setFontWeight('bold');
+    t.getRange('A2').setValue('Wrapped data key');
+    t.getRange('A4').setValue('Do not edit or delete. This is your data key, locked with your secret key. Without it your data can never be read again.');
+    t.setColumnWidth(1, 150); t.setColumnWidth(2, 260);
+  }
+  return t;
+}
+const getVault_ = () => String(vaultTab_().getRange('B2').getDisplayValue() || '').trim();
+const setVault_ = v => vaultTab_().getRange('B2').setNumberFormat('@').setValue(v);
 
 // Always reads live from the Sheet, so manual edits appear in the app immediately.
 function allJson_() {
@@ -106,7 +135,7 @@ function login_(pw) {
   const real = getPassword_();
   if (real && String(pw || '').trim() === real) {
     props_().setProperty('FAILS', JSON.stringify({ n: 0, until: 0 }));
-    const o = all_(); o.token = newSession_(); return o;
+    const o = all_(); o.vault = getVault_(); o.token = newSession_(); return o;   // ciphertext + locked data key only
   }
   F.n++;
   if (F.n >= MAX_FAILS) { F.until = now + LOCK_MINUTES * 60000; F.n = 0 }
@@ -118,7 +147,8 @@ function login_(pw) {
 function doGet(e) {
   const tok = e && e.parameter && e.parameter.token;
   if (!validToken_(tok)) return out_({ error: 'AUTH' });
-  return ContentService.createTextOutput(allJson_()).setMimeType(ContentService.MimeType.JSON);
+  const o = all_(); o.vault = getVault_();
+  return out_(o);
 }
 
 function doPost(e) {
@@ -140,6 +170,23 @@ function doPost(e) {
       setPassword_(np);
       keepOnly_(p.token);          // all other devices are logged out
       return out_({ ok: true });
+    } else if (p.a === 'vault') {
+      // compare-and-swap: only replace the vault the browser actually opened (stops two devices overwriting each other)
+      const d = p.data || {};
+      if (!/^v[12]\./.test(String(d.vault || ''))) return out_({ error: 'BAD_REQUEST' });
+      if (getVault_() !== String(d.base || '')) return out_({ error: 'VAULT_CHANGED' });
+      setVault_(d.vault);
+    } else if (p.a === 'migrate') {
+      // one-time: replace old plain rows with their encrypted version (only allowed once a vault exists)
+      if (!getVault_()) return out_({ error: 'BAD_REQUEST' });
+      const d = p.data || {};
+      Object.keys(T).forEach(n => {
+        if (!Array.isArray(d[n])) return;
+        const t = tab_(n), w = T[n][0].length, last = t.getLastRow();
+        if (last > 1) t.getRange(2, 1, last - 1, w).clearContent();
+        const rows = d[n].map(r => { const x = r.slice(0, w); while (x.length < w) x.push(''); return x });
+        if (rows.length) t.getRange(2, 1, rows.length, w).setNumberFormat('@').setValues(rows);
+      });
     } else if (p.a === 'profile') {
       const t = tab_('Profile');
       t.clear();
@@ -149,10 +196,16 @@ function doPost(e) {
     } else if (p.a === 'inc') {
       tab_('Increments').appendRow(p.data);
     } else if (p.a === 'rec') {
-      tab_('Records').appendRow(p.data);
+      const row = (p.data || []).slice(0, 14);
+      row.push(String(Date.now()));                  // server-side timestamp, used for the undo window
+      tab_('Records').appendRow(row);
     } else if (p.a === 'undo') {
-      const t = tab_('Records');
-      if (t.getLastRow() > 1) t.deleteRow(t.getLastRow());
+      const t = tab_('Records'), n = t.getLastRow();
+      if (n > 1) {
+        const at = Number(t.getRange(n, 15).getValue());
+        if (!at || Date.now() - at > UNDO_HOURS * 3600000) return out_({ error: 'UNDO_EXPIRED' });
+        t.deleteRow(n);
+      }
     }
     bust_(); mark_(p.id);
     return out_({ ok: true });
@@ -163,7 +216,10 @@ function doPost(e) {
 
 // Run this once from the editor: it creates the tabs, sets the password and requests permissions.
 function setup() {
-  Object.keys(T).forEach(n => tab_(n));
-  loginTab_();
-  Logger.log('OK: Profile, Increments, Records and Login tabs are ready. Password: "Login" tab, cell B2 (default: ' + DEFAULT_PASSWORD + ')');
+  Object.keys(T).forEach(n => {
+    const t = tab_(n);
+    t.getRange(1, 1, t.getMaxRows(), t.getMaxColumns()).setNumberFormat('@');   // make sure ciphertext is never reinterpreted as a number/date
+  });
+  loginTab_(); vaultTab_();
+  Logger.log('OK: Profile, Increments, Records, Login and Vault tabs are ready. Password: Login tab B2 (default: ' + DEFAULT_PASSWORD + '). Your secret key is typed in the app and is not stored anywhere.');
 }
