@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Login · Salary & PF</title>
+<meta name="theme-color" content="#0F1A33">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../assets/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400..700&display=swap">
+<link rel="stylesheet" href="../css/style.css"></head>
+<body data-root="../"><div class="login">
+<aside class="side"><a class="brand" href="login.html"><img src="../assets/favicon.svg" alt="" width="36" height="36"><span>Salary &amp; PF</span></a>
+<div><h2>Your salary and PF, in one place.</h2><p>Track monthly salary, Provident Fund balance and increments with a single click. Private to you.</p>
+<ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Record salary received on payday in one click</li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>PF calculated automatically from Basic salary</li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Increments update Basic and PF instantly</li></ul></div>
+<span style="color:rgba(238,242,251,.5);font-size:13px;position:relative;z-index:1">Your data stays in your own Google Sheet.</span></aside>
+<main class="pane"><form class="box" id="f" autocomplete="on" novalidate>
+<h1>Welcome back</h1><p class="muted" style="margin:0 0 18px">Enter your password to continue.</p>
+<input type="text" name="username" value="salary-pf" autocomplete="username" hidden>
+<label for="pw" style="margin-top:0">Password</label>
+<div class="pwrap"><input id="pw" name="password" type="password" autocomplete="current-password" autofocus required aria-describedby="msg">
+<button type="button" class="eye" id="eye" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<div class="msg caps" id="caps" hidden>Caps Lock is on.</div>
+<button class="big" id="go" type="submit"><span id="gol">Login</span></button>
+<div class="msg" id="msg" role="alert" aria-live="polite"></div>
+</form></main></div>
+<script src="../js/gate.js"></script><script src="../js/config.js"></script><script src="../js/core.js"></script>
+<script>
+if(Auth.valid())location.replace("../index.html");
+const msg=(t,ok)=>{$("msg").className="msg"+(ok?" ok":"");$("msg").textContent=t};
+const busy=b=>{$("go").disabled=b;$("gol").textContent=b?"Checking...":"Login";$("pw").readOnly=b;b?UI.show("Verifying",80):UI.hide()};
+$("f").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const p=$("pw").value;
+ if(!p.trim()){msg("Enter your password.");$("pw").focus();return}
+ busy(true);msg("");
+ try{
+  const d=await Core.login(p);
+  Core.ingest(d);
+  location.replace(Core.S.P.name?"../index.html":"setup.html");
+ }catch(err){
+  busy(false);
+  msg(err.code==="BAD_PASSWORD"&&err.left>0&&err.left<3?err.message+" "+err.left+" attempt"+(err.left==1?"":"s")+" left.":err.message);
+  $("pw").select();
+ }
+});
+$("eye").onclick=()=>{const h=$("pw").type==="password";$("pw").type=h?"text":"password";$("eye").setAttribute("aria-pressed",h);$("eye").setAttribute("aria-label",h?"Hide password":"Show password");$("pw").focus()};
+$("pw").addEventListener("keyup",e=>{$("caps").hidden=!(e.getModifierState&&e.getModifierState("CapsLock"))});
+window.addEventListener("pageshow",e=>{if(e.persisted){busy(false)}});
+</script>
+</body></html>
