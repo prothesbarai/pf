@@ -11,6 +11,26 @@
 
   /* ---------- shared pieces ---------- */
   const head = title => `<div class="page-head"><div><h1 id="h1">${title}</h1><div class="who" id="who"></div></div><button class="sync" id="status" type="button" hidden></button></div>`;
+  // A small, self-contained SVG trend line with a soft gradient fill underneath — no chart library needed.
+  let trendUid = 0;
+  function trendChart(points, { fmtY = fmt, locked = false, color = "--jade", label = "trend" } = {}) {
+    if (points.length < 2) return "";
+    const W = 640, H = 200, pad = 18, ys = points.map(p => p.y), mn = Math.min(...ys, 0), mx = Math.max(...ys, 1);
+    const x = i => pad + i * (W - pad * 2) / (points.length - 1);
+    const y = v => H - pad - (v - mn) / (mx - mn || 1) * (H - pad * 2);
+    const pts = points.map((p, i) => [x(i), y(p.y)]);
+    const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    const area = line + ` L${pts[pts.length - 1][0].toFixed(1)} ${H - pad} L${pts[0][0].toFixed(1)} ${H - pad} Z`;
+    const gid = "tcg" + (trendUid++);
+    const dots = pts.map((p, i) => `<circle class="tc-dot" style="stroke:var(${color})" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === pts.length - 1 ? 5.5 : 3.5}"><title>${esc(points[i].label)}: ${locked ? "\u2022\u2022\u2022\u2022\u2022\u2022" : fmtY(points[i].y)}</title></circle>`).join("");
+    const last = points[points.length - 1];
+    return `<svg class="trend" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">
+      <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(${color})" stop-opacity=".38"/><stop offset="100%" stop-color="var(${color})" stop-opacity="0"/></linearGradient></defs>
+      <path class="tc-area" d="${area}" fill="url(#${gid})" stroke="none"/>
+      <path class="tc-line" style="stroke:var(${color})" d="${line}" fill="none"/>
+      ${dots}
+    </svg><div class="trend-ends"><span>${esc(points[0].label)}</span><b>${locked ? "\u2022\u2022\u2022\u2022\u2022\u2022" : fmtY(last.y)}</b><span>${esc(last.label)}</span></div>`;
+  }
   function fillWho() {
     const P = S.P, w = $("who"), t = $("title");
     if (t && P.company) t.textContent = P.company;
@@ -214,19 +234,37 @@
     <div class="field"><label for="pd">Designation</label><input id="pd"></div>
     <div class="field"><label for="pc">Company</label><input id="pc"></div>
     <div class="field"><label for="pt">PF plan</label><select id="pt"><option value="7">Head Office 7% + 7%</option><option value="10">Others 10% + 10%</option></select></div>
-    <div class="field"><label for="pj">Joining date</label><input id="pj" type="date"></div>${extra || ""}</div>`;
-  const readProfile = () => ({ name: $("pn").value, empid: $("pe").value, designation: $("pd").value, company: $("pc").value, pf: $("pt").value, join: $("pj").value });
+    <div class="field"><label for="pj">Joining date</label><input id="pj" type="date"></div>${extra || ""}</div>
+    <p class="hint" style="margin-top:14px">Joining date is for your own record only. Your 3-year / 5-year company-share milestones always count from your <b>PF start month</b> — the month of your very first recorded salary — never from this date.</p>
+    <h3 class="sec-t" style="margin:26px 0 8px;font-size:16px">Salary structure</h3>
+    <p class="hint" style="margin:0 0 14px">Saved here, encrypted, in your Sheet — not just on this phone.</p>
+    <div class="row">
+      <div class="field"><label for="ppd">Usual payday (day of month)</label><input id="ppd" type="number" inputmode="numeric" min="1" max="28"></div>
+      <div class="field"><label for="psb">Basic %</label><input id="psb" type="number" inputmode="numeric" min="0" max="100"></div>
+      <div class="field"><label for="psh">House rent %</label><input id="psh" type="number" inputmode="numeric" min="0" max="100"></div>
+      <div class="field"><label for="psm">Medical %</label><input id="psm" type="number" inputmode="numeric" min="0" max="100"></div>
+      <div class="field"><label for="psc">Conveyance %</label><input id="psc" type="number" inputmode="numeric" min="0" max="100"></div>
+    </div>`;
+  const readProfile = () => ({ name: $("pn").value, empid: $("pe").value, designation: $("pd").value, company: $("pc").value, pf: $("pt").value, join: $("pj").value,
+    payday: $("ppd").value, split: [$("psb").value, $("psh").value, $("psm").value, $("psc").value].map(v => +v || 0).join(",") });
+  const fillSplit = (payday, splitStr) => {
+    $("ppd").value = payday;
+    const s = String(splitStr || "").split(",").map(Number);
+    const a = (s.length === 4 && s.every(x => x >= 0)) ? s.map(Math.round) : Core.CONFIG.SPLIT.map(x => Math.round(x * 100));
+    $("psb").value = a[0]; $("psh").value = a[1]; $("psm").value = a[2]; $("psc").value = a[3];
+  };
   V.setup = {
     title: "Set up",
     tpl: () => `<div class="onb"><div class="onb-h"><span class="pill">Welcome</span><h1>Set up your profile</h1><p class="muted" style="margin:0">You only need to enter this once. You can change it later in Settings.</p></div>
-      <div class="card glass pad">${profileForm(`<div class="field"><label for="pm">First salary month</label><input id="pm" type="month"></div><div class="field"><label for="pg">Gross salary (৳)</label><input id="pg" type="number" inputmode="numeric"></div>`)}
+      <div class="card glass pad">${profileForm(`<div class="field"><label for="pm">PF start month <span class="muted" style="font-weight:400">(not your joining date — the month your PF deductions began)</span></label><input id="pm" type="month"></div><div class="field"><label for="pg">Gross salary (৳)</label><input id="pg" type="number" inputmode="numeric"></div>`)}
       <div class="btns"><button class="btn lg" id="init" type="button">Save &amp; get started</button></div><div class="msg" id="pmsg"></div></div></div>`,
-    render() { const C = Core.CONFIG; $("pn").value = C.NAME; $("pe").value = C.EMP_ID; $("pd").value = C.DESIGNATION; $("pc").value = C.COMPANY; $("pt").value = "7"; $("pm").value = C.START_MONTH; $("pg").value = C.START_GROSS },
+    render() { $("pn").value = ""; $("pe").value = ""; $("pd").value = ""; $("pc").value = ""; $("pt").value = "7"; $("pm").value = ""; $("pg").value = ""; fillSplit(Core.CONFIG.PAYDAY, "") },
     init() {
       $("init").onclick = async () => {
         msg("pmsg", ""); $("init").disabled = true;
         try {
           await Core.api("profile", readProfile());
+          Object.assign(Core.S.P, readProfile());   // so the split/payday just saved are used for this very first record
           const b = Core.split(+$("pg").value);
           Core.ingest(await Core.api("inc", [$("pm").value, b.gross, b.basic, b.hr, b.med, b.conv, b.oth, 0, "Initial"]));
           go("home", { replace: true, force: true });
@@ -237,13 +275,33 @@
 
   /* ================= HOME ================= */
   const COLORS = ["--c1", "--c2", "--c3", "--c4", "--c5"];
+  // Quick dashboard numbers under the hero: avg monthly PF, months recorded, and the next milestone
+  // counted correctly from the PF start month (never the employee joining date).
+  function statStrip() {
+    const lock = Core.isLocked(), R = S.REC, n = R.length;
+    const avg = n ? R.reduce((s, r) => s + r.emp + r.co, 0) / n : 0;
+    const j = Core.pfStartDate(), yrs = j ? (new Date() - j) / (365.25 * 864e5) : -1;
+    let ms;
+    if (!j) ms = "—";
+    else if (yrs < 3) ms = Math.max(0, Math.ceil((3 - yrs) * 12)) + " mo to 3yr · 50%";
+    else if (yrs < 5) ms = Math.max(0, Math.ceil((5 - yrs) * 12)) + " mo to 5yr · 100%";
+    else ms = "Fully vested";
+    const cells = [
+      ["Months recorded", lock ? "••" : n],
+      ["Avg monthly PF", lock ? "••••••" : "৳ " + fmt(avg)],
+      ["PF start", lock || !j ? "••••••" : Core.mName(S.INC[0].from)],
+      ["Next milestone", lock ? "••••••" : ms]
+    ];
+    return `<div class="stat-strip">${cells.map(([k, v]) => `<div class="stat-cell"><b>${esc(String(v))}</b><span>${k}</span></div>`).join("")}</div>`;
+  }
   V.home = {
     title: "Home",
-    tpl: () => head("Salary &amp; PF") + `<div id="hero"></div><section class="sec"><h2 class="sec-t">Monthly salary</h2><div id="pay"></div></section><section class="sec"><h2 class="sec-t">Current salary structure</h2><div id="cur"></div></section>`,
+    tpl: () => head("Salary &amp; PF") + `<div id="hero"></div><section class="sec"><div id="stats"></div></section><section class="sec"><h2 class="sec-t">Monthly salary</h2><div id="pay"></div></section><section class="sec"><h2 class="sec-t">Current salary structure</h2><div id="cur"></div></section>`,
     render() {
       const { INC } = S, now = new Date(), cm = Core.ym(now);
       $("hero").innerHTML = Core.heroHTML();
       { const h = now.getHours(), g = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; $("h1").textContent = g + ", " + Core.titleCase(String(S.P.name).split(" ")[0]) }
+      $("stats").innerHTML = statStrip();
       if (!INC.length) { $("pay").innerHTML = `<div class="card glass">${emptyBox("inbox", "No salary structure yet. Open Settings and save your profile.")}</div>`; return }
       const b = Core.structFor(cm) || Core.structFor(INC[0].from), pend = Core.pending(), keep = $("rd") && $("rd").value;
       if (Core.isLocked()) {
@@ -336,9 +394,13 @@
   const left = ms => { const m = Math.ceil(ms / 60000), h = Math.floor(m / 60); return h ? h + "h " + (m % 60) + "m" : m + " min" };
   V.records = {
     title: "Records",
-    tpl: () => head("Records") + `<section class="sec"><div class="sec-head"><h2 class="sec-t">Salary history</h2><span class="count" id="rcount"></span></div><div id="rec"></div><div id="undoBox"></div></section>`,
+    tpl: () => head("Records") + `<section class="sec"><h2 class="sec-t">Net pay trend</h2><div id="ntrend"></div></section><section class="sec"><div class="sec-head"><h2 class="sec-t">Salary history</h2><span class="count" id="rcount"></span></div><div id="rec"></div><div id="undoBox"></div></section>`,
     render() {
       const R = S.REC.slice().reverse(), total = R.length, rows = R.slice(0, recShown);
+      const NT = S.REC.map(r => ({ label: Core.mName(r.m).replace(" 20", "'"), y: r.net }));
+      $("ntrend").innerHTML = NT.length >= 2
+        ? `<div class="card glass pad">${trendChart(NT, { locked: Core.isLocked(), color: "--indigo", label: "Net pay trend" })}</div>`
+        : `<div class="card glass">${emptyBox("records", "Record a couple of months to see your net pay trend.")}</div>`;
       $("rcount").textContent = total ? total + (total == 1 ? " month" : " months") : "";
       $("rec").innerHTML = total ? `<div class="scroll glass"><table class="wide"><thead><tr><th>Month</th><th>Pay date</th><th>Gross</th><th>Basic</th><th>House rent</th><th>Medical</th><th>Conv.</th><th>Others</th><th>Employee PF</th><th>Company PF</th><th>Net pay</th><th>Total PF</th></tr></thead><tbody>` +
         rows.map((r, i) => `<tr${i == 0 ? ' class="hl"' : ""}><td>${Core.mName(r.m)}</td><td>${esc(r.date)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.basic)}</td><td>${fmt(r.hr)}</td><td>${fmt(r.med)}</td><td>${fmt(r.conv)}</td><td>${fmt(r.oth)}</td><td>${fmt(r.emp)}</td><td>${fmt(r.co)}</td><td>${fmt(r.net)}</td><td>${fmt(r.ct)}</td></tr>`).join("") + `</tbody></table></div>${loadMore(recShown, total, "more")}`
@@ -363,20 +425,26 @@
   /* ================= PF ================= */
   V.pf = {
     title: "Provident Fund",
-    tpl: () => head("Provident Fund") + `<div id="hero"></div><section class="sec"><h2 class="sec-t">PF by month</h2><div id="bars"></div></section><section class="sec"><h2 class="sec-t">If you resign</h2><div id="wd"></div><p class="hint">Contributions are calculated on Basic salary: Head Office 7% + 7%, everyone else 10% + 10%.</p></section>`,
+    tpl: () => head("Provident Fund") + `<div id="hero"></div><section class="sec"><h2 class="sec-t">PF growth</h2><div id="trend"></div></section><section class="sec"><h2 class="sec-t">PF by month</h2><div id="bars"></div></section><section class="sec"><h2 class="sec-t">If you resign</h2><div id="wd"></div><p class="hint">Contributions are calculated on Basic salary: Head Office 7% + 7%, everyone else 10% + 10%.</p></section>`,
     render() {
       $("hero").innerHTML = Core.heroHTML();
+      const T = S.REC.map(r => ({ label: Core.mName(r.m).replace(" 20", "'"), y: r.ct }));
+      $("trend").innerHTML = T.length >= 2
+        ? `<div class="card glass pad">${trendChart(T, { locked: Core.isLocked(), color: "--jade", label: "PF growth trend" })}</div>`
+        : `<div class="card glass">${emptyBox("pf", "Record a couple of months to see your PF balance grow.")}</div>`;
       const R = S.REC.slice(-12), mx = Math.max(1, ...R.map(r => r.emp + r.co));
       $("bars").innerHTML = R.length ? `<div class="card glass pad"><div class="bars">${R.map(r => `<div class="bar"><b>${fmt(r.emp + r.co)}</b><div class="st"><i class="c" style="height:${r.co / mx * 100}%"></i><i class="e" style="height:${r.emp / mx * 100}%"></i></div><span>${Core.mName(r.m).replace(" 20", "'")}</span></div>`).join("")}</div>
         <div class="legend"><span><span class="dot" style="background:var(--c1)"></span>Yours</span><span><span class="dot" style="background:var(--c3)"></span>Company</span></div></div>`
         : `<div class="card glass">${emptyBox("pf", "Record your first salary to see the monthly PF chart.")}</div>`;
-      const l = Core.last(), t = l.ce + l.cc, j = S.P.join, yrs = j ? (new Date() - new Date(j)) / (365.25 * 864e5) : -1;
+      // PF milestones run from the PF start month (first recorded salary), never from the employee joining date — the two can differ.
+      const l = Core.last(), t = l.ce + l.cc, j = Core.pfStartDate(), yrs = j ? (new Date() - j) / (365.25 * 864e5) : -1;
       const cur = yrs >= 5 ? 2 : yrs >= 3 ? 1 : yrs >= 0 ? 0 : -1, rc = i => i == cur ? ' class="hl"' : "";
       let h = `<div class="scroll glass"><table><thead><tr><th>Scenario</th><th>Yours</th><th>Company</th><th>Total</th></tr></thead><tbody>
         <tr${rc(0)}><td>Before 3 years</td><td>${fmt(l.ce)}</td><td>0</td><td>${fmt(l.ce)}</td></tr>
         <tr${rc(1)}><td>3 years or more</td><td>${fmt(l.ce)}</td><td>${fmt(l.cc * .5)}</td><td>${fmt(l.ce + l.cc * .5)}</td></tr>
         <tr${rc(2)}><td>5 years or more</td><td>${fmt(l.ce)}</td><td>${fmt(l.cc)}</td><td>${fmt(t)}</td></tr>`;
-      if (j) { const a = new Date(j), b = new Date(j); a.setFullYear(a.getFullYear() + 3); b.setFullYear(b.getFullYear() + 5); h += `<tr><td>3 / 5 years completed on</td><td colspan="3">${a.toLocaleDateString("en-GB")} / ${b.toLocaleDateString("en-GB")}</td></tr>` }
+      if (j) { const a = new Date(j), b = new Date(j); a.setFullYear(a.getFullYear() + 3); b.setFullYear(b.getFullYear() + 5); h += `<tr><td>3 / 5 years completed on (from PF start)</td><td colspan="3">${a.toLocaleDateString("en-GB")} / ${b.toLocaleDateString("en-GB")}</td></tr>` }
+      if (S.P.join) h += `<tr><td>Employee joining date</td><td colspan="3">${new Date(S.P.join).toLocaleDateString("en-GB")}</td></tr>`;
       $("wd").innerHTML = h + `</tbody></table></div>`;
     }
   };
@@ -421,9 +489,10 @@
       };
     },
     render() {
-      const lk = Core.isLocked(); ["pn", "pe", "pd", "pc", "pt", "pj", "saveprof", "ck", "nk", "nk2", "lnow"].forEach(i => { if ($(i)) $(i).disabled = lk });
+      const lk = Core.isLocked(); ["pn", "pe", "pd", "pc", "pt", "pj", "ppd", "psb", "psh", "psm", "psc", "saveprof", "ck", "nk", "nk2", "lnow"].forEach(i => { if ($(i)) $(i).disabled = lk });
       if (dirty) return; const P = S.P;
       $("pn").value = P.name || ""; $("pe").value = P.empid || ""; $("pd").value = P.designation || ""; $("pc").value = P.company || ""; $("pt").value = P.pf || "7"; $("pj").value = P.join || "";
+      fillSplit(P.payday || Core.CONFIG.PAYDAY, P.split || "");
     }
   };
 
