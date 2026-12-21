@@ -18,7 +18,7 @@ const DEFAULT_PASSWORD = 'ChangeMe@123';   // initial password: change it in the
 
 const T = {
   Profile:    [['Key', 'Value'], null],
-  Increments: [['Effective From', 'Gross', 'Basic', 'House Rent', 'Medical', 'Conveyance', 'Others', 'Increment Amount', 'Note'], 'A:A'],
+  Increments: [['Effective From', 'Gross', 'Basic', 'House Rent', 'Medical', 'Conveyance', 'Others', 'Increment Amount', 'Note', 'Designation'], 'A:A'],
   Records:    [['Month', 'Pay Date', 'Gross', 'Basic', 'House Rent', 'Medical', 'Conveyance', 'Others',
                 'Employee PF', 'Company PF', 'Net Salary', 'Cum Employee PF', 'Cum Company PF', 'Cum Total PF', 'Recorded At'], 'A:B']
 };
@@ -41,6 +41,18 @@ function tab_(name) {
   if (name === 'Records' && String(t.getRange(1, 15).getValue()).trim() !== 'Recorded At') {
     t.getRange(1, 15).setValue('Recorded At').setFontWeight('bold');   // older sheets: add the new column
     t.getRange('O:O').setNumberFormat('@');
+  }
+  if (name === 'Increments' && !t.getRange(1, 10).getValue()) t.getRange(1, 10).setValue('Designation').setFontWeight('bold');
+  return t;
+}
+
+function plansTab_() {
+  const ss = SpreadsheetApp.getActive();
+  let t = ss.getSheetByName('Plans');
+  if (!t) {
+    t = ss.insertSheet('Plans');
+    t.getRange('A:D').setNumberFormat('@');
+    t.getRange(1, 1, 3, 4).setValues([['ID', 'Name', 'Employee %', 'Company %'], ['7', 'Head Office 7% + 7%', '7', '7'], ['10', 'Others 10% + 10%', '10', '10']]);
   }
   return t;
 }
@@ -96,6 +108,7 @@ const setVault_ = v => vaultTab_().getRange('B2').setNumberFormat('@').setValue(
 function allJson_() {
   const o = {};
   for (const n in T) o[n] = tab_(n).getDataRange().getDisplayValues();   // the Login tab is never sent to the client
+  o.Plans = plansTab_().getDataRange().getDisplayValues();
   return JSON.stringify(o);
 }
 function all_() { return JSON.parse(allJson_()) }
@@ -144,7 +157,20 @@ function login_(pw) {
 }
 
 /* ---------- web app ---------- */
+function siteTab_() {
+  const ss = SpreadsheetApp.getActive();
+  let t = ss.getSheetByName('Site');
+  if (!t) {
+    t = ss.insertSheet('Site');
+    t.getRange('A:B').setNumberFormat('@');
+    t.getRange('A1:B1').setValues([['Key', 'Value']]).setFontWeight('bold');
+  }
+  return t;
+}
+
 function doGet(e) {
+  // public: only the company name, so the login screen can show it
+  if (e && e.parameter && e.parameter.site) return out_({ company: getSetting_('Company', siteTab_()) });
   const tok = e && e.parameter && e.parameter.token;
   if (!validToken_(tok)) return out_({ error: 'AUTH' });
   const o = all_(); o.vault = getVault_();
@@ -187,6 +213,15 @@ function doPost(e) {
         const rows = d[n].map(r => { const x = r.slice(0, w); while (x.length < w) x.push(''); return x });
         if (rows.length) t.getRange(2, 1, rows.length, w).setNumberFormat('@').setValues(rows);
       });
+    } else if (p.a === 'cms') {
+      const d = p.data || {};
+      setSetting_('Company', String(d.company || '').trim(), siteTab_());
+      const t = plansTab_(), rows = d.plans || [];
+      if (rows.length) {
+        t.clear();
+        t.getRange('A:D').setNumberFormat('@');
+        t.getRange(1, 1, rows.length + 1, 4).setValues([['ID', 'Name', 'Employee %', 'Company %']].concat(rows));
+      }
     } else if (p.a === 'profile') {
       const t = tab_('Profile');
       t.clear();
@@ -220,6 +255,6 @@ function setup() {
     const t = tab_(n);
     t.getRange(1, 1, t.getMaxRows(), t.getMaxColumns()).setNumberFormat('@');   // make sure ciphertext is never reinterpreted as a number/date
   });
-  loginTab_(); vaultTab_();
+  loginTab_(); vaultTab_(); plansTab_(); siteTab_();
   Logger.log('OK: Profile, Increments, Records, Login and Vault tabs are ready. Password: Login tab B2 (default: ' + DEFAULT_PASSWORD + '). Your secret key is typed in the app and is not stored anywhere.');
 }

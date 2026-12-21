@@ -288,3 +288,14 @@ tr.net td{font-weight:800;font-size:16px;border-top:1px solid var(--line)}
 .lockbar>div span{font-size:13.5px;color:var(--mute)}
 .mdl{position:fixed;inset:0;z-index:9990;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,10,21,.66);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .mdl-card{width:min(440px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:28px;border-radius:24px}
+
+/* dashboard */
+.banner{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;padding:28px;border-radius:22px;text-align:center;color:#fff;background:linear-gradient(110deg,#0b8f68,#2563c9)}
+.banner span,.kpi span,.kpi small{display:block;font-size:13px}.banner b{display:block;font-size:30px;margin-top:6px}
+.kpis,.panels{display:grid;gap:14px;margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.panels{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.kpi{padding:18px;border-top:3px solid var(--k)}.kpi b{display:block;font-size:24px;color:var(--k);margin:6px 0}
+.panels h3{margin:0 0 14px;font-size:15px}.panels p{margin:4px 0;text-align:center}.panels .stat{font-size:30px;font-weight:800}
+.panels dl{margin:14px 0 0}.panels dl div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}.panels dd{margin:0;font-weight:700;text-align:right}
+.ring{width:110px;height:110px;margin:auto;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,var(--surface) 78%,transparent 80%),conic-gradient(var(--jade) calc(var(--p)*1%),var(--line) 0)}
+.gx{overflow-x:auto}.gx svg{width:100%;min-width:520px;display:block}.gx line{stroke:var(--line)}.gx text{fill:currentColor;opacity:.65;font-size:11px}.gx rect{fill:var(--indigo)}.gx polyline{fill:none;stroke:var(--jade);stroke-width:3;stroke-linejoin:round}
+.tl{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line)}.tl li{position:relative;padding:0 0 18px}.tl li::before{content:"";position:absolute;left:-24px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--jade)}.tl time,.tl b,.tl span{display:block}.tl time{font-size:12px;opacity:.65}

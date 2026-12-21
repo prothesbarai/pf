@@ -178,8 +178,8 @@
   async function api(a, data) {
     checkUrl();
     if (a != "passwd" && isLocked()) throw codeErr("LOCKED_VAULT");
-    if (a == "passwd") {                       // password changes must be verified by the server
-      UI.show("Updating password");
+    if (a == "passwd" || a == "cms") {                       // password changes must be verified by the server
+      UI.show(a == "cms" ? "Saving company settings" : "Updating password");
       try { await post({ token: Auth.token(), a, data }); return true } finally { UI.hide() }
     }
     let D = readCache();
@@ -195,8 +195,9 @@
 
   /* ---------- state ---------- */
   function ingest(d) {
+    S.PLANS = (d.Plans || []).slice(1).filter(r => r[0]).map(r => ({ id: String(r[0]), name: r[1], emp: num(r[2]), co: num(r[3]) }));
     S.P = {}; (d.Profile || []).slice(1).forEach(r => S.P[r[0]] = r[1]);
-    S.INC = (d.Increments || []).slice(1).filter(r => r[0]).map(r => ({ from: r[0], gross: num(r[1]), basic: num(r[2]), hr: num(r[3]), med: num(r[4]), conv: num(r[5]), oth: num(r[6]), amt: num(r[7]), note: r[8] || "" })).sort((a, b) => a.from.localeCompare(b.from));
+    S.INC = (d.Increments || []).slice(1).filter(r => r[0]).map(r => ({ from: r[0], gross: num(r[1]), basic: num(r[2]), hr: num(r[3]), med: num(r[4]), conv: num(r[5]), oth: num(r[6]), amt: num(r[7]), note: r[8] || "", des: r[9] || "" })).sort((a, b) => a.from.localeCompare(b.from));
     S.REC = (d.Records || []).slice(1).filter(r => r[0]).map(r => ({ m: r[0], date: r[1], gross: num(r[2]), basic: num(r[3]), hr: num(r[4]), med: num(r[5]), conv: num(r[6]), oth: num(r[7]), emp: num(r[8]), co: num(r[9]), net: num(r[10]), ce: num(r[11]), cc: num(r[12]), ct: num(r[13]), at: num(r[14]) }));
   }
   const structFor = m => { let c = null; S.INC.forEach(r => { if (r.from <= m) c = r }); if (!c) return null;
@@ -207,7 +208,10 @@
   const UNDO_MS = 24 * 3600 * 1000;
   const undoLeft = () => { const l = S.REC[S.REC.length - 1]; return l && l.at > 0 ? Math.max(0, UNDO_MS - (Date.now() - l.at)) : 0 };
   const canUndo = () => undoLeft() > 0;
-  const pct = () => +(S.P.pf || 7) / 100;
+  const plans = () => S.PLANS && S.PLANS.length ? S.PLANS : [{ id: "7", name: "Head Office 7% + 7%", emp: 7, co: 7 }, { id: "10", name: "Others 10% + 10%", emp: 10, co: 10 }];
+  const plan = () => plans().find(p => p.id === String(S.P.pf || "7")) || plans()[0];
+  const pct = () => plan().emp / 100, coPct = () => plan().co / 100;
+  const designation = () => { const m = ym(new Date()); return S.INC.reduce((d, r) => r.des && r.from <= m ? r.des : d, S.P.designation || ""); };
   const last = () => S.REC[S.REC.length - 1] || { ce: 0, cc: 0, ct: 0 };
   function pending() {
     if (!S.INC.length) return [];
@@ -298,6 +302,6 @@
   }
 
   window.$ = $; window.fmt = fmt;
-  window.Core = { CONFIG: C, PAGE, S, ICON, esc, heroHTML, vesting, pfStartDate, api, pull, login, unlock, changeKey, lock, lockInfo, isLocked, ingestDummy, ingest, hydrate, sync, saveCache, cacheAge, cachedAt: () => +LS.get("spf.cacheAt") || 0, split, structFor, pct, last, pending, nextMonth, nextM, ym, iso, mName, payDate, num,
+  window.Core = { plans, plan, coPct, designation, CONFIG: C, PAGE, S, ICON, esc, heroHTML, vesting, pfStartDate, api, pull, login, unlock, changeKey, lock, lockInfo, isLocked, ingestDummy, ingest, hydrate, sync, saveCache, cacheAge, cachedAt: () => +LS.get("spf.cacheAt") || 0, split, structFor, pct, last, pending, nextMonth, nextM, ym, iso, mName, payDate, num,
     logout, flush, titleCase, undoLeft, canUndo, reset: () => { MEM = null; Vault.forget(); ingest({}) } };
 })();

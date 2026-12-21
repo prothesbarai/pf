@@ -95,7 +95,7 @@
   async function mapTabs(d, fn) {
     const names = Object.keys(d || {});
     const res = await Promise.all(names.map(async n => {
-      const rows = d[n]; if (!Array.isArray(rows)) return rows;
+      const rows = d[n]; if (n === "Plans" || !Array.isArray(rows)) return rows;
       const pc = PLAIN_COL[n];
       return Promise.all(rows.map((r, i) => i === 0 ? r : Promise.all(r.map((c, j) => j === pc ? c : fn(c)))));
     }));
@@ -104,7 +104,7 @@
   }
   // true if any data cell is not encrypted yet (old plain data)
   function hasPlain(d) {
-    return Object.keys(d || {}).some(n => Array.isArray(d[n]) && d[n].some((r, i) => i > 0 && r.some((c, j) => j !== PLAIN_COL[n] && c !== "" && c != null && String(c).indexOf(CELL) !== 0)));
+    return Object.keys(d || {}).some(n => n !== "Plans" && Array.isArray(d[n]) && d[n].some((r, i) => i > 0 && r.some((c, j) => j !== PLAIN_COL[n] && c !== "" && c != null && String(c).indexOf(CELL) !== 0)));
   }
 
   // encrypt the payload of a queued write so even the offline queue only holds ciphertext

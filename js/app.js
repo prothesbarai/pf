@@ -33,8 +33,8 @@
   }
   function fillWho() {
     const P = S.P, w = $("who"), t = $("title");
-    if (t && P.company) t.textContent = P.company;
-    if (w && P.name) w.innerHTML = `<b>${esc(Core.titleCase(P.name))}</b><span>${esc(P.designation || "")}</span><span>${esc(P.empid || "")}</span>`;
+    if (t) t.textContent = Brand.name();
+    if (w && P.name) w.innerHTML = `<b>${esc(Core.titleCase(P.name))}</b><span>${esc(Core.designation())}</span><span>${esc(P.empid || "")}</span>`;
   }
   function setStatus(kind, text) {
     status = text ? { kind, text } : null; paintStatus();
@@ -139,9 +139,10 @@
     if (showNav && Core.isLocked()) view.insertAdjacentHTML("afterbegin", `<div class="lockbar glass" role="status"><span class="lk">${ic("lock")}</span><div><b>Your data is encrypted</b><span>All values are hidden. Decrypt to see everything.</span></div><button class="btn gold" data-dec type="button">Decrypt all data</button></div>`);
     paintDec();
     if (v.init) v.init();
+    Brand.apply();
     fillWho(); paintStatus();
     if (ready && v.render) v.render();
-    document.title = (v.title ? v.title + " · " : "") + (S.P.company || "Salary & PF");
+    document.title = (v.title ? v.title + " · " : "") + Brand.name();
     window.scrollTo(0, 0); view.focus({ preventScroll: true });
     animateCounts(true);
   }
@@ -195,7 +196,7 @@
   /* ================= LOGIN ================= */
   V.login = {
     title: "Login",
-    tpl: () => `<div class="auth"><aside class="auth-side"><div class="auth-brand"><img src="assets/favicon.svg" alt="" width="38" height="38"><span>Salary &amp; PF</span></div><div class="orb" aria-hidden="true"></div>
+    tpl: () => `<div class="auth"><aside class="auth-side"><div class="auth-brand"><img src="assets/favicon.svg" alt="" width="38" height="38"><span data-brand></span></div><div class="orb" aria-hidden="true"></div>
       <div><h2>Your salary and PF, <em>beautifully</em> in one place.</h2><p>Track monthly salary, Provident Fund and increments in a private dashboard that lives in your own Google Sheet.</p>
       <ul><li>${ic("check")}Record salary the day it arrives</li><li>${ic("check")}PF calculated automatically from Basic</li><li>${ic("check")}Increments update everything instantly</li></ul></div>
       <span class="auth-foot">Your data stays in your own Google Sheet.</span></aside>
@@ -231,9 +232,8 @@
   const profileForm = (extra) => `<div class="row">
     <div class="field"><label for="pn">Name</label><input id="pn" autocomplete="name"></div>
     <div class="field"><label for="pe">Employee ID</label><input id="pe"></div>
-    <div class="field"><label for="pd">Designation</label><input id="pd"></div>
-    <div class="field"><label for="pc">Company</label><input id="pc"></div>
-    <div class="field"><label for="pt">PF plan</label><select id="pt"><option value="7">Head Office 7% + 7%</option><option value="10">Others 10% + 10%</option></select></div>
+    <div class="field"><label for="pd">Starting designation</label><input id="pd"></div>
+    <div class="field"><label for="pt">PF plan</label><select id="pt"></select></div>
     <div class="field"><label for="pj">Joining date</label><input id="pj" type="date"></div>${extra || ""}</div>
     <p class="hint" style="margin-top:14px">Joining date is for your own record only. Your 3-year / 5-year company-share milestones always count from your <b>PF start month</b> — the month of your very first recorded salary — never from this date.</p>
     <h3 class="sec-t" style="margin:26px 0 8px;font-size:16px">Salary structure</h3>
@@ -245,8 +245,9 @@
       <div class="field"><label for="psm">Medical %</label><input id="psm" type="number" inputmode="numeric" min="0" max="100"></div>
       <div class="field"><label for="psc">Conveyance %</label><input id="psc" type="number" inputmode="numeric" min="0" max="100"></div>
     </div>`;
-  const readProfile = () => ({ name: $("pn").value, empid: $("pe").value, designation: $("pd").value, company: $("pc").value, pf: $("pt").value, join: $("pj").value,
+  const readProfile = () => ({ name: $("pn").value, empid: $("pe").value, designation: $("pd").value, company: S.P.company || "", pf: $("pt").value, join: $("pj").value,
     payday: $("ppd").value, split: [$("psb").value, $("psh").value, $("psm").value, $("psc").value].map(v => +v || 0).join(",") });
+  const fillPlans = v => { $("pt").innerHTML = Core.plans().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""); $("pt").value = v; };
   const fillSplit = (payday, splitStr) => {
     $("ppd").value = payday;
     const s = String(splitStr || "").split(",").map(Number);
@@ -258,7 +259,7 @@
     tpl: () => `<div class="onb"><div class="onb-h"><span class="pill">Welcome</span><h1>Set up your profile</h1><p class="muted" style="margin:0">You only need to enter this once. You can change it later in Settings.</p></div>
       <div class="card glass pad">${profileForm(`<div class="field"><label for="pm">PF start month <span class="muted" style="font-weight:400">(not your joining date — the month your PF deductions began)</span></label><input id="pm" type="month"></div><div class="field"><label for="pg">Gross salary (৳)</label><input id="pg" type="number" inputmode="numeric"></div>`)}
       <div class="btns"><button class="btn lg" id="init" type="button">Save &amp; get started</button></div><div class="msg" id="pmsg"></div></div></div>`,
-    render() { $("pn").value = ""; $("pe").value = ""; $("pd").value = ""; $("pc").value = ""; $("pt").value = "7"; $("pm").value = ""; $("pg").value = ""; fillSplit(Core.CONFIG.PAYDAY, "") },
+    render() { $("pn").value = ""; $("pe").value = ""; $("pd").value = "";  fillPlans("7"); $("pm").value = ""; $("pg").value = ""; fillSplit(Core.CONFIG.PAYDAY, "") },
     init() {
       $("init").onclick = async () => {
         msg("pmsg", ""); $("init").disabled = true;
@@ -275,33 +276,14 @@
 
   /* ================= HOME ================= */
   const COLORS = ["--c1", "--c2", "--c3", "--c4", "--c5"];
-  // Quick dashboard numbers under the hero: avg monthly PF, months recorded, and the next milestone
-  // counted correctly from the PF start month (never the employee joining date).
-  function statStrip() {
-    const lock = Core.isLocked(), R = S.REC, n = R.length;
-    const avg = n ? R.reduce((s, r) => s + r.emp + r.co, 0) / n : 0;
-    const j = Core.pfStartDate(), yrs = j ? (new Date() - j) / (365.25 * 864e5) : -1;
-    let ms;
-    if (!j) ms = "—";
-    else if (yrs < 3) ms = Math.max(0, Math.ceil((3 - yrs) * 12)) + " mo to 3yr · 50%";
-    else if (yrs < 5) ms = Math.max(0, Math.ceil((5 - yrs) * 12)) + " mo to 5yr · 100%";
-    else ms = "Fully vested";
-    const cells = [
-      ["Months recorded", lock ? "••" : n],
-      ["Avg monthly PF", lock ? "••••••" : "৳ " + fmt(avg)],
-      ["PF start", lock || !j ? "••••••" : Core.mName(S.INC[0].from)],
-      ["Next milestone", lock ? "••••••" : ms]
-    ];
-    return `<div class="stat-strip">${cells.map(([k, v]) => `<div class="stat-cell"><b>${esc(String(v))}</b><span>${k}</span></div>`).join("")}</div>`;
-  }
   V.home = {
     title: "Home",
-    tpl: () => head("Salary &amp; PF") + `<div id="hero"></div><section class="sec"><div id="stats"></div></section><section class="sec"><h2 class="sec-t">Monthly salary</h2><div id="pay"></div></section><section class="sec"><h2 class="sec-t">Current salary structure</h2><div id="cur"></div></section>`,
+    tpl: () => head("Salary &amp; PF") + `<div id="hero"></div><section class="sec"><div id="stats"></div></section><section class="sec"><h2 class="sec-t">PF growth</h2><div id="graph"></div></section><section class="sec"><h2 class="sec-t">Monthly salary</h2><div id="pay"></div></section><section class="sec"><h2 class="sec-t">Current salary structure</h2><div id="cur"></div></section>`,
     render() {
       const { INC } = S, now = new Date(), cm = Core.ym(now);
       $("hero").innerHTML = Core.heroHTML();
       { const h = now.getHours(), g = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; $("h1").textContent = g + ", " + Core.titleCase(String(S.P.name).split(" ")[0]) }
-      $("stats").innerHTML = statStrip();
+      $("stats").innerHTML = Dash.html(); $("graph").innerHTML = Dash.chart();
       if (!INC.length) { $("pay").innerHTML = `<div class="card glass">${emptyBox("inbox", "No salary structure yet. Open Settings and save your profile.")}</div>`; return }
       const b = Core.structFor(cm) || Core.structFor(INC[0].from), pend = Core.pending(), keep = $("rd") && $("rd").value;
       if (Core.isLocked()) {
@@ -328,7 +310,7 @@
     if (!d) return msg("rmsg", "Choose the date you received it.");
     if (d < $("rd").min || d > $("rd").max) return msg("rmsg", "The date must be between " + new Date($("rd").min).toLocaleDateString("en-GB") + " and today.");
     $("recbtn").disabled = true;
-    const s = Core.structFor(m), l = Core.last(), emp = Math.round(s.basic * Core.pct()), co = emp;
+    const s = Core.structFor(m), l = Core.last(), emp = Math.round(s.basic * Core.pct()), co = Math.round(s.basic * Core.coPct());
     const row = [m, d, s.gross, s.basic, s.hr, s.med, s.conv, s.oth, emp, co, s.gross - emp, l.ce + emp, l.cc + co, l.ce + l.cc + emp + co];
     try { Core.ingest(await Core.api("rec", row)); refresh() } catch (e) { msg("rmsg", e.message); $("recbtn").disabled = false }
   }
@@ -342,17 +324,18 @@
       <div class="field"><label for="ia" id="ial">Increment amount (৳)</label><input id="ia" type="number" inputmode="numeric" placeholder="e.g. 5000"></div>
       <div class="field"><label for="ib">New basic salary (৳), optional</label><input id="ib" type="number" inputmode="numeric" placeholder="Automatic"><p class="hint">Leave empty to use the default basic. House rent, medical, conveyance and others are calculated automatically.</p></div>
       <div class="field"><label for="im">Effective from</label><input id="im" type="month"></div>
+      <div class="field"><label for="idz">New designation, optional</label><input id="idz"><p class="hint">For a designation change without a raise, leave the amount empty.</p></div>
       <div class="btns"><button class="btn" id="inc" type="button">Save increment</button></div><div class="msg" id="imsg"></div></div></section>
       <section class="sec"><h2 class="sec-t">Current vs new</h2><div id="prevwrap"></div></section></div>
-      <section class="sec"><div class="sec-head"><h2 class="sec-t">Increment history</h2><span class="count" id="hcount"></span></div><div id="hist"></div></section>`,
+      <section class="sec"><div class="sec-head"><h2 class="sec-t">Increment history</h2><span class="count" id="hcount"></span></div><div id="hist"></div></section><section class="sec"><h2 class="sec-t">Career timeline</h2><div id="tline"></div></section>`,
     init() {
-      ["ia", "ib", "im", "imode"].forEach(i => $(i).oninput = prevInc);
+      ["ia", "ib", "im", "imode", "idz"].forEach(i => $(i).oninput = prevInc);
       $("inc").onclick = async () => {
-        const s = newStruct();
-        if (!s || s.amt <= 0) return msg("imsg", "Enter an amount and a month. The new gross must be higher than the current gross.");
+        const s = newStruct(), des = $("idz").value.trim();
+        if (!s || s.amt < 0 || (!s.amt && !des)) return msg("imsg", "Enter an amount and a month. The new gross must be higher than the current gross.");
         if (s.badBasic) return msg("imsg", "Basic salary must be lower than the new gross salary.");
         const w = s.nw;
-        try { Core.ingest(await Core.api("inc", [s.m, w.gross, w.basic, w.hr, w.med, w.conv, w.oth, s.amt, "Increment"])); $("ia").value = ""; $("ib").value = ""; incShown = SIZE; V.increment.render(); msg("imsg", "Saved. From " + Core.mName(s.m) + ": gross ৳ " + fmt(w.gross) + ", basic ৳ " + fmt(w.basic) + ".", true) }
+        try { Core.ingest(await Core.api("inc", [s.m, w.gross, w.basic, w.hr, w.med, w.conv, w.oth, s.amt, "Increment", des])); $("ia").value = ""; $("ib").value = ""; $("idz").value = ""; incShown = SIZE; V.increment.render(); msg("imsg", "Saved. From " + Core.mName(s.m) + ": gross ৳ " + fmt(w.gross) + ", basic ৳ " + fmt(w.basic) + ".", true) }
         catch (e) { msg("imsg", e.message) }
       };
     },
@@ -363,14 +346,15 @@
       $("hist").innerHTML = total ? `<div class="scroll glass"><table class="hist"><thead><tr><th>Effective from</th><th>Gross</th><th>Basic</th><th>Increase</th><th>Change</th><th>Note</th></tr></thead><tbody>${rows.map(incRow).join("")}</tbody></table></div>${loadMore(incShown, total, "more")}`
         : `<div class="card glass">${emptyBox("inbox", "No increments yet.")}</div>`;
       if ($("more")) $("more").onclick = () => { incShown += SIZE; V.increment.render() };
+      $("tline").innerHTML = Dash.timeline();
       prevInc();
     }
   };
   function newStruct() {
-    const v = +$("ia").value, m = $("im").value, INC = S.INC; if (!v || !m || !INC.length) return null;
+    const v = +$("ia").value, m = $("im").value, INC = S.INC; if ((!v && !$("idz").value.trim()) || !m || !INC.length) return null;
     const cur = Core.structFor(m) || Core.structFor(INC[INC.length - 1].from), mode = $("imode").value;
-    const g = mode == "add" ? cur.gross + v : v, b = +$("ib").value || 0;
-    return { m, old: cur, nw: Core.split(g, b), amt: g - cur.gross, badBasic: b > 0 && b >= g, auto: Core.split(g) };
+    const g = !v ? cur.gross : mode == "add" ? cur.gross + v : v, b = +$("ib").value || 0;
+    return { m, old: cur, nw: !v && !b ? cur : Core.split(g, b), amt: g - cur.gross, badBasic: b > 0 && b >= g, auto: Core.split(g) };
   }
   function prevInc() {
     const s = newStruct(), box = $("prevwrap"); if (!box) return;
@@ -425,12 +409,12 @@
   /* ================= PF ================= */
   V.pf = {
     title: "Provident Fund",
-    tpl: () => head("Provident Fund") + `<div id="hero"></div><section class="sec"><h2 class="sec-t">PF growth</h2><div id="trend"></div></section><section class="sec"><h2 class="sec-t">PF by month</h2><div id="bars"></div></section><section class="sec"><h2 class="sec-t">If you resign</h2><div id="wd"></div><p class="hint">Contributions are calculated on Basic salary: Head Office 7% + 7%, everyone else 10% + 10%.</p></section>`,
+    tpl: () => head("Provident Fund") + `<div id="hero"></div><section class="sec"><h2 class="sec-t">PF growth</h2><div id="trend"></div></section><section class="sec"><h2 class="sec-t">PF by month</h2><div id="bars"></div></section><section class="sec"><h2 class="sec-t">If you resign</h2><div id="wd"></div><p class="hint">Contributions are calculated on Basic salary, using the plan selected in Settings.</p></section>`,
     render() {
       $("hero").innerHTML = Core.heroHTML();
       const T = S.REC.map(r => ({ label: Core.mName(r.m).replace(" 20", "'"), y: r.ct }));
-      $("trend").innerHTML = T.length >= 2
-        ? `<div class="card glass pad">${trendChart(T, { locked: Core.isLocked(), color: "--jade", label: "PF growth trend" })}</div>`
+      $("trend").innerHTML = T.length >= 2 ? Dash.chart() : T.length >= 2
+        ? `<div class="card glass pad">${""}</div>`
         : `<div class="card glass">${emptyBox("pf", "Record a couple of months to see your PF balance grow.")}</div>`;
       const R = S.REC.slice(-12), mx = Math.max(1, ...R.map(r => r.emp + r.co));
       $("bars").innerHTML = R.length ? `<div class="card glass pad"><div class="bars">${R.map(r => `<div class="bar"><b>${fmt(r.emp + r.co)}</b><div class="st"><i class="c" style="height:${r.co / mx * 100}%"></i><i class="e" style="height:${r.emp / mx * 100}%"></i></div><span>${Core.mName(r.m).replace(" 20", "'")}</span></div>`).join("")}</div>
@@ -454,7 +438,7 @@
   V.settings = {
     title: "Settings",
     tpl: () => head("Settings") + `<div class="narrow"><section class="sec"><h2 class="sec-t">Profile</h2><div class="card glass pad" id="prof">${profileForm()}<div class="btns"><button class="btn" id="saveprof" type="button">Save profile</button></div><div class="msg" id="pmsg"></div></div></section>
-      <section class="sec"><h2 class="sec-t">Security</h2><div class="card glass pad"><p class="muted" style="margin:0 0 18px">Your session ends when you close the browser, and you will be asked to log in again.</p>
+      ` + Cms.tpl() + `<section class="sec"><h2 class="sec-t">Security</h2><div class="card glass pad"><p class="muted" style="margin:0 0 18px">Your session ends when you close the browser, and you will be asked to log in again.</p>
       <div class="row"><div class="field"><label for="po">Current password</label><input id="po" type="password" autocomplete="current-password"></div><div class="field"><label for="pn1">New password</label><input id="pn1" type="password" autocomplete="new-password"></div><div class="field"><label for="pn2">Confirm new password</label><input id="pn2" type="password" autocomplete="new-password"></div></div>
       <p class="hint">Use at least 6 characters. Changing your password logs out all other devices.</p>
       <div class="btns"><button class="btn" id="cpw" type="button">Change password</button><button class="btn ghost" id="lk" type="button">Logout</button></div><div class="msg" id="smsg"></div>
@@ -462,6 +446,7 @@
       <div class="row"><div class="field"><label for="nk">New secret key</label><input id="nk" type="password" autocomplete="off"></div><div class="field"><label for="nk2">Confirm new secret key</label><input id="nk2" type="password" autocomplete="off"></div></div>
       <div class="btns"><button class="btn" id="ck" type="button">Change secret key</button><button class="btn ghost" id="lnow" type="button">Lock now</button></div><div class="msg" id="kmsg"></div></div></section></div>`,
     init() {
+      Cms.init();
       dirty = false; $("prof").addEventListener("input", () => dirty = true);
       $("lk").onclick = () => Core.logout();
       $("lnow").onclick = lockNow;
@@ -491,7 +476,7 @@
     render() {
       const lk = Core.isLocked(); ["pn", "pe", "pd", "pc", "pt", "pj", "ppd", "psb", "psh", "psm", "psc", "saveprof", "ck", "nk", "nk2", "lnow"].forEach(i => { if ($(i)) $(i).disabled = lk });
       if (dirty) return; const P = S.P;
-      $("pn").value = P.name || ""; $("pe").value = P.empid || ""; $("pd").value = P.designation || ""; $("pc").value = P.company || ""; $("pt").value = P.pf || "7"; $("pj").value = P.join || "";
+      $("pn").value = P.name || ""; $("pe").value = P.empid || ""; $("pd").value = P.designation || "";  fillPlans(Core.plan().id); $("pj").value = P.join || "";
       fillSplit(P.payday || Core.CONFIG.PAYDAY, P.split || "");
     }
   };
