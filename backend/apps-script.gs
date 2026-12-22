@@ -57,6 +57,19 @@ function plansTab_() {
   return t;
 }
 
+// Salary % options for the calculator. Add or edit rows in the "Structures" tab. Others = whatever is left up to 100%.
+function structTab_() {
+  const ss = SpreadsheetApp.getActive();
+  let t = ss.getSheetByName('Structures');
+  if (!t) {
+    t = ss.insertSheet('Structures');
+    t.getRange('A:F').setNumberFormat('@');
+    t.getRange(1, 1, 4, 6).setValues([['ID', 'Name', 'Basic %', 'House Rent %', 'Medical %', 'Conveyance %'],
+      ['s60', 'Standard', '60', '30', '6', '3'], ['s50', 'Balanced', '50', '30', '10', '5'], ['s40', 'Allowance heavy', '40', '35', '10', '8']]);
+  }
+  return t;
+}
+
 function loginTab_() {
   const ss = SpreadsheetApp.getActive();
   let t = ss.getSheetByName('Login');
@@ -109,6 +122,7 @@ function allJson_() {
   const o = {};
   for (const n in T) o[n] = tab_(n).getDataRange().getDisplayValues();   // the Login tab is never sent to the client
   o.Plans = plansTab_().getDataRange().getDisplayValues();
+  o.Structures = structTab_().getDataRange().getDisplayValues();
   return JSON.stringify(o);
 }
 function all_() { return JSON.parse(allJson_()) }
@@ -255,6 +269,6 @@ function setup() {
     const t = tab_(n);
     t.getRange(1, 1, t.getMaxRows(), t.getMaxColumns()).setNumberFormat('@');   // make sure ciphertext is never reinterpreted as a number/date
   });
-  loginTab_(); vaultTab_(); plansTab_(); siteTab_();
+  loginTab_(); vaultTab_(); plansTab_(); siteTab_(); structTab_();
   Logger.log('OK: Profile, Increments, Records, Login and Vault tabs are ready. Password: Login tab B2 (default: ' + DEFAULT_PASSWORD + '). Your secret key is typed in the app and is not stored anywhere.');
 }

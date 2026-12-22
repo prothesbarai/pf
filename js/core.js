@@ -230,6 +230,7 @@
     increment: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
     records: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     pf: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+    calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
     settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     logout: '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -242,6 +243,14 @@
   // The 3/5-year company-share clock runs from when PF itself started (your first recorded salary month),
   // never from your employee joining date — the two can be different, and must never be mixed up.
   const pfStartDate = () => S.INC[0] ? new Date(S.INC[0].from + "-01") : null;
+  // Countdown card for a PF milestone: months left, big value, progress.
+  const msCard = (title, big, note, done, need) => `<div class="ms${done >= need ? " ok" : ""}"><p>${title}</p><b>${big}</b><div class="msbar"><i style="width:${Math.min(100, done / need * 100)}%"></i></div><p>${note}</p></div>`;
+  function countdown(start, done) {
+    return `<div class="msgrid">${[[36, 3, 50], [60, 5, 100]].map(([need, y, sh]) => {
+      const left = Math.max(0, need - done), on = new Date(start.getFullYear(), start.getMonth() + need, 1).toLocaleString("en-GB", { month: "long", year: "numeric" });
+      return msCard(`${y} years, ${sh}% company share`, left ? `${left} month${left == 1 ? "" : "s"} left` : "Completed", `${Math.min(done, need)} of ${need} months, ${left ? "reached in" : "since"} ${on}`, done, need);
+    }).join("")}</div>`;
+  }
   /* company share timeline (50% after 3 years, 100% after 5 years) */
   function vesting() {
     if (isLocked()) return `<div class="vest"><div class="vest-h"><p class="vt">Company share timeline</p><span class="pill">\u2022\u2022% vested</span></div>
@@ -250,13 +259,14 @@
       <p class="vnote">\u2022\u2022 years and \u2022\u2022 months completed. If you resign today, you are entitled to <b>\u2022\u2022%</b> of the company share.</p></div>`;
     const j = pfStartDate();
     if (!j) return `<div class="vest"><div class="vest-h"><p class="vt">Company share timeline</p></div><p class="vnote">Record your first salary to see your 3-year and 5-year company share milestones, counted from your PF start month.</p></div>`;
-    const yrs = (new Date() - j) / (365.25 * 864e5), p = Math.max(0, Math.min(1, yrs / 5)), sh = yrs >= 5 ? 100 : yrs >= 3 ? 50 : 0;
-    const y = Math.max(0, Math.floor(yrs)), m = Math.max(0, Math.floor((yrs - y) * 12));
+    const now = new Date(), done = Math.max(0, (now.getFullYear() - j.getFullYear()) * 12 + now.getMonth() - j.getMonth());
+    const yrs = done / 12, p = Math.min(1, yrs / 5), sh = yrs >= 5 ? 100 : yrs >= 3 ? 50 : 0;
+    const y = Math.floor(yrs), m = done % 12;
     const pl = (n, w) => n + " " + w + (n == 1 ? "" : "s");
     return `<div class="vest"><div class="vest-h"><p class="vt">Company share timeline</p><span class="pill">${sh}% vested</span></div>
       <div class="track"><i class="fill" style="width:${p * 100}%"></i><b class="mk on" style="left:0"></b><b class="mk${yrs >= 3 ? " on" : ""}" style="left:60%"></b><b class="mk${yrs >= 5 ? " on" : ""}" style="left:100%"></b><b class="thumb" style="left:${p * 100}%"></b></div>
       <div class="marks"><span style="left:0">PF start</span><span style="left:60%">3 years · 50%</span><span style="left:100%">5 years · 100%</span></div>
-      <p class="vnote">${pl(y, "year")} and ${pl(m, "month")} completed since your PF start month (${mName(S.INC[0].from)}). If you resign today, you are entitled to <b>${sh}%</b> of the company share.</p></div>`;
+      <p class="vnote">${pl(y, "year")} and ${pl(m, "month")} completed since your PF start month (${mName(S.INC[0].from)}). If you resign today, you are entitled to <b>${sh}%</b> of the company share.</p>${countdown(j, done)}</div>`;
   }
   function heroHTML() {
     const l = last(), tot = l.ct || 0, pe = tot ? l.ce / tot * 100 : 0;
@@ -302,6 +312,6 @@
   }
 
   window.$ = $; window.fmt = fmt;
-  window.Core = { plans, plan, coPct, designation, CONFIG: C, PAGE, S, ICON, esc, heroHTML, vesting, pfStartDate, api, pull, login, unlock, changeKey, lock, lockInfo, isLocked, ingestDummy, ingest, hydrate, sync, saveCache, cacheAge, cachedAt: () => +LS.get("spf.cacheAt") || 0, split, structFor, pct, last, pending, nextMonth, nextM, ym, iso, mName, payDate, num,
+  window.Core = { plans, plan, coPct, designation, CONFIG: C, PAGE, S, ICON, esc, heroHTML, vesting, msCard, pfStartDate, api, pull, login, unlock, changeKey, lock, lockInfo, isLocked, ingestDummy, ingest, hydrate, sync, saveCache, cacheAge, cachedAt: () => +LS.get("spf.cacheAt") || 0, split, structFor, pct, last, pending, nextMonth, nextM, ym, iso, mName, payDate, num,
     logout, flush, titleCase, undoLeft, canUndo, reset: () => { MEM = null; Vault.forget(); ingest({}) } };
 })();

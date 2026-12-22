@@ -2,8 +2,8 @@
 (function () {
   const { S, esc, ICON } = Core;
   const view = $("view");
-  const PROTECTED = ["home", "increment", "records", "pf", "settings"];
-  const NAV = [["home", "Home"], ["increment", "Increment"], ["records", "Records"], ["pf", "PF"], ["settings", "Settings"]];
+  const PROTECTED = ["home", "increment", "records", "pf", "calc", "settings"];
+  const NAV = [["home", "Home"], ["increment", "Increment"], ["records", "Records"], ["pf", "PF"], ["calc", "Calc"], ["settings", "Settings"]];
   const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const SIZE = Core.PAGE;
   let cur = null, ready = false, syncing = false, status = null, shownTotal = 0;
@@ -136,7 +136,7 @@
     $("top").hidden = !showNav; $("tabbar").hidden = !showNav;
     if (showNav) buildNav(name);
     view.innerHTML = v.tpl();
-    if (showNav && Core.isLocked()) view.insertAdjacentHTML("afterbegin", `<div class="lockbar glass" role="status"><span class="lk">${ic("lock")}</span><div><b>Your data is encrypted</b><span>All values are hidden. Decrypt to see everything.</span></div><button class="btn gold" data-dec type="button">Decrypt all data</button></div>`);
+    if (showNav && name !== "calc" && Core.isLocked()) view.insertAdjacentHTML("afterbegin", `<div class="lockbar glass" role="status"><span class="lk">${ic("lock")}</span><div><b>Your data is encrypted</b><span>All values are hidden. Decrypt to see everything.</span></div><button class="btn gold" data-dec type="button">Decrypt all data</button></div>`);
     paintDec();
     if (v.init) v.init();
     Brand.apply();
@@ -421,7 +421,7 @@
         <div class="legend"><span><span class="dot" style="background:var(--c1)"></span>Yours</span><span><span class="dot" style="background:var(--c3)"></span>Company</span></div></div>`
         : `<div class="card glass">${emptyBox("pf", "Record your first salary to see the monthly PF chart.")}</div>`;
       // PF milestones run from the PF start month (first recorded salary), never from the employee joining date — the two can differ.
-      const l = Core.last(), t = l.ce + l.cc, j = Core.pfStartDate(), yrs = j ? (new Date() - j) / (365.25 * 864e5) : -1;
+      const l = Core.last(), t = l.ce + l.cc, j = Core.pfStartDate(), now = new Date(), yrs = j ? ((now.getFullYear() - j.getFullYear()) * 12 + now.getMonth() - j.getMonth()) / 12 : -1;
       const cur = yrs >= 5 ? 2 : yrs >= 3 ? 1 : yrs >= 0 ? 0 : -1, rc = i => i == cur ? ' class="hl"' : "";
       let h = `<div class="scroll glass"><table><thead><tr><th>Scenario</th><th>Yours</th><th>Company</th><th>Total</th></tr></thead><tbody>
         <tr${rc(0)}><td>Before 3 years</td><td>${fmt(l.ce)}</td><td>0</td><td>${fmt(l.ce)}</td></tr>
@@ -432,6 +432,8 @@
       $("wd").innerHTML = h + `</tbody></table></div>`;
     }
   };
+
+  V.calc = Calc;
 
   /* ================= SETTINGS ================= */
   let dirty = false;
